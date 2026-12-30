@@ -2,7 +2,7 @@
 
 Деректер жиыны бір қалтадағы 4 файлдан тұрады:
 
-* ``meta.json``     – мектеп, кезең, күн, тоқсандық бағалар саны;
+* ``meta.json``     – мектеп, кезең, күн, тоқсандық бағалар саны, BilimClass сілтемесі;
 * ``teachers.csv``  – әр мұғалімнің жиынтық көрсеткіштері;
 * ``classes.csv``   – мұғалім × пән × сынып бойынша жоспар мен өткізілгені;
 * ``issues.csv``    – нақты сабақтар: баға қойылмаған, ҮТ берілмеген, өткізілмеген.
@@ -59,7 +59,11 @@ def _clean(df: pd.DataFrame, cols: list[str], name: str) -> pd.DataFrame:
 
 def build(meta: dict, teachers, classes, issues=None) -> Dataset:
     """CSV файлдарынан (жол, файл-объект немесе bytes) деректер жиынын құрады."""
-    t = _clean(_read_csv(teachers), TEACHER_COLS, "teachers.csv")
+    t_raw = _read_csv(teachers)
+    t = _clean(t_raw, TEACHER_COLS, "teachers.csv")
+    # міндетті емес баған: мұғалімнің BilimClass-тағы ID-і (сілтеме құрастыру үшін)
+    t["bilimclass_id"] = (pd.to_numeric(t_raw["bilimclass_id"].replace("", pd.NA), errors="coerce")
+                          .astype("Int64") if "bilimclass_id" in t_raw else pd.NA)
     c = _clean(_read_csv(classes), CLASS_COLS, "classes.csv")
     i = (_clean(_read_csv(issues), ISSUE_COLS, "issues.csv")
          if issues is not None else pd.DataFrame(columns=ISSUE_COLS))

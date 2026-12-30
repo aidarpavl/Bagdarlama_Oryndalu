@@ -13,6 +13,8 @@ import streamlit as st
 from bilimclass_report import (ISSUE_TYPES, build, build_report, load_dir, num, pct,
                                to_docx, to_xlsx, validate)
 from bilimclass_report.data import CLASS_COLS, ISSUE_COLS, TEACHER_COLS
+from bilimclass_report.links import (DEFAULT_URL, parse_base, school_links, teacher_link,
+                                     teacher_week_link)
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -72,6 +74,31 @@ st.title("Оқу бағдарламасының орындалуы")
 st.caption(f"{m.get('school', '')} · {m.get('period', '')} · {m.get('date_from', '')} – "
            f"{m.get('date_to', '')} · деректер жағдайы: {m.get('as_of', '')}")
 
+# ---------------- BilimClass сілтемесі ----------------
+with st.container(border=True):
+    url = st.text_input(
+        "BilimClass сілтемесі",
+        value=m.get("source_url", DEFAULT_URL),
+        placeholder=DEFAULT_URL,
+        help="«Мониторинг → Сабақтарды өткізу: мұғалімдер» бетінің сілтемесін қойыңыз. "
+             "Сілтемеден оқу жылы анықталып, қажетті беттердің сілтемелері құрастырылады.",
+    )
+    base = parse_base(url)
+    if base is None:
+        st.error("Сілтеме bilimclass.kz сайтына тиесілі емес немесе оқу жылы жоқ. "
+                 f"Үлгі: {DEFAULT_URL}")
+    else:
+        cols = st.columns(len(school_links(base)))
+        for col, (label, href) in zip(cols, school_links(base).items()):
+            col.link_button(label, href, width="stretch")
+        st.caption("BilimClass-қа кіру ЭЦҚ/eGov арқылы болғандықтан, қосымша деректерді сайттан өзі "
+                   "алмайды: беттерді ашып, сандарды CSV-ге енгізесіз. Сілтеме meta.json-ға сақталады.")
+        if url != m.get("source_url"):
+            new_meta = {**m, "source_url": url}
+            st.download_button("Жаңа сілтемемен meta.json жүктеу",
+                               json.dumps(new_meta, ensure_ascii=False, indent=1).encode("utf-8"),
+                               "meta.json", "application/json")
+
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Орындалуы", pct(s["held"], s["planned"]), f"{num(s['held'])} / {num(s['planned'])}",
           delta_color="off")
@@ -102,7 +129,18 @@ with tabs[0]:
         if d.empty:
             st.caption("Жоқ.")
         else:
-            st.dataframe(d, hide_index=True, width="stretch")
+            ids = dict(zip(ds.teachers["teacher"], ds.teachers["bilimclass_id"]))
+
+            def _week(row):
+                dt = pd.to_datetime(row["Күні"], format="%d.%m.%Y", errors="coerce")
+                if pd.isna(dt):
+                    return None
+                monday = (dt - pd.Timedelta(days=dt.weekday())).strftime("%d.%m.%Y")
+                return teacher_week_link(base, ids.get(row["Мұғалім"]), monday)
+
+            d = d.assign(**{"Апталық кесте": d.apply(_week, axis=1)})
+            st.dataframe(d, hide_index=True, width="stretch", column_config={
+                "Апталық кесте": st.column_config.LinkColumn("Апталық кесте", display_text="ашу")})
     if not rep.incomplete.empty:
         st.subheader("Бағдарламасы толық орындалмаған сыныптар")
         st.dataframe(rep.incomplete, hide_index=True, width="stretch")
@@ -116,10 +154,18 @@ with tabs[1]:
         d = d[d["Мұғалім"].str.contains(q, case=False) | d["Пәндері"].str.contains(q, case=False)]
     if only:
         d = d[(d["Өткізілмеді"] > 0) | (d["Бағасыз сабақ"] > 0) | (d["ҮТ-сыз сабақ"] > 0)]
-    st.dataframe(d, hide_index=True, width="stretch", height=600)
+    ids = dict(zip(ds.teachers["teacher"], ds.teachers["bilimclass_id"]))
+    d = d.assign(BilimClass=[teacher_link(base, ids.get(n)) for n in d["Мұғалім"]])
+    st.dataframe(d, hide_index=True, width="stretch", height=600, column_config={
+        "BilimClass": st.column_config.LinkColumn("BilimClass", display_text="ашу")})
 
     st.subheader("Мұғалімнің сыныптары")
     who = st.selectbox("Мұғалім", rep.teachers["Мұғалім"])
+    link = teacher_link(base, ids.get(who))
+    if link:
+        st.link_button(f"{who}: BilimClass мониторинг беті", link)
+    elif base:
+        st.caption("Бұл мұғалімнің BilimClass ID-і teachers.csv-те жоқ (bilimclass_id бағаны).")
     st.dataframe(rep.classes[rep.classes["Мұғалім"] == who], hide_index=True, width="stretch")
 
 # ---------------- пәндер ----------------

@@ -29,3 +29,22 @@ def test_streamlit_app_runs():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
     assert not at.exception
     assert "99,9%" in [m.value for m in at.metric]
+
+
+def test_links():
+    from bilimclass_report.links import parse_base, teacher_link, teacher_week_link
+    assert parse_base("https://www.bilimclass.kz/2026/monitoring/lessons/school") == "https://www.bilimclass.kz/2026"
+    assert parse_base("bilimclass.kz/2027/monitoring") == "https://www.bilimclass.kz/2027"
+    assert parse_base("https://example.com/2026/x") is None
+    assert parse_base("https://www.bilimclass.kz/monitoring") is None
+    b = "https://www.bilimclass.kz/2026"
+    assert teacher_link(b, 96058279).endswith("/monitoring/lessons/school/96058279")
+    assert teacher_week_link(b, 96058279, "21.12.2026").endswith("/21.12.2026/preview/96058279")
+    assert teacher_link(b, None) is None
+
+
+def test_app_shows_link_buttons_and_rejects_bad_url():
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    assert at.text_input[0].value.startswith("https://www.bilimclass.kz/2026")
+    at.text_input[0].set_value("https://example.com/x").run()
+    assert not at.exception and at.error
