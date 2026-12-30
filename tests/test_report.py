@@ -67,3 +67,12 @@ def test_hw_time_tables():
     assert len(t) == 2 and set(t["Уақыт қойылды ма"]) == {"Қойылмаған", "Жартылай"}
     assert hwt._class_key("5Ә") < hwt._class_key("5Б") < hwt._class_key("10А")
     assert list(hwt.by_teacher(df)["Мұғалім"]) == ["Айтбай А.", "Исадилова Г."]
+
+
+def test_refresh_button_rebuilds_report():
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    btn = [b for b in at.button if "жаңарту" in b.label][0]
+    btn.click().run()
+    assert not at.exception
+    assert "99,9%" in [m.value for m in at.metric]
+    assert any("Соңғы тексеру" in c.value for c in at.caption)

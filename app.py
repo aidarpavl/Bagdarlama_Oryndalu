@@ -4,7 +4,10 @@
 """
 from __future__ import annotations
 
+import importlib
 import json
+import sys
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -27,8 +30,33 @@ def sample_sets() -> dict[str, Path]:
     return {p.name: p for p in sorted(DATA_DIR.iterdir()) if (p / "meta.json").exists()}
 
 
+def refresh_report() -> None:
+    """Есепті нөлден қайта құру: кэш, сессиядағы түзетулер, модульдер тазаланады."""
+    st.cache_data.clear()
+    st.cache_resource.clear()
+    for k in list(st.session_state):
+        if k.startswith(("issues_", "ed_")):
+            del st.session_state[k]
+    # Жаңартылған .py файлдарын қайта оқу (Streamlit Cloud ескі модульді ұстап қалмас үшін)
+    order = ["data", "report", "hw_time", "links", "export"]  # тәуелділік реті, пакет – соңында
+    for sub in order:
+        mod = sys.modules.get(f"bilimclass_report.{sub}")
+        if mod:
+            importlib.reload(mod)
+    if "bilimclass_report" in sys.modules:
+        importlib.reload(sys.modules["bilimclass_report"])
+    st.session_state["checked_at"] = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
+
+
 with st.sidebar:
     st.header("Деректер")
+    if st.button("🔄 Есепті жаңарту", type="primary", width="stretch",
+                 help="Файлдарды қайта оқып, есепті нөлден құрады және қайта тексереді. "
+                      "Қолмен енгізілген, сақталмаған ескертулер өшеді."):
+        refresh_report()
+        st.rerun()
+    st.session_state.setdefault("checked_at", datetime.now().strftime("%d.%m.%Y %H:%M:%S"))
+    st.caption(f"Соңғы тексеру: {st.session_state['checked_at']}")
     mode = st.radio("Көзі", ["Сақталған деректер", "Файл жүктеу"], label_visibility="collapsed")
     ds = None
     hw_df = None  # ҮТ орындау уақыты (hw_time.csv)
