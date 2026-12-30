@@ -9,6 +9,7 @@ from docx.enum.section import WD_ORIENT
 from docx.shared import Cm, Pt
 
 from .data import ISSUE_TYPES, Dataset
+from . import hw_time as hwt
 from .report import Report, num, pct
 
 ISSUE_ORDER = ["not_held", "no_grade", "no_homework", "no_topic"]
@@ -85,6 +86,9 @@ def to_xlsx(ds: Dataset, r: Report) -> bytes:
         r.classes.to_excel(xw, sheet_name="Сыныптар", index=False)
         for typ in ISSUE_ORDER:
             r.issues[typ].to_excel(xw, sheet_name=ISSUE_TYPES[typ][:31], index=False)
+        if ds.hw_time is not None:
+            hwt.by_class(ds.hw_time).to_excel(xw, sheet_name="ҮТ уақыты – сыныптар", index=False)
+            hwt.table(ds.hw_time).to_excel(xw, sheet_name="ҮТ уақыты – пәндер", index=False)
         for ws in xw.book.worksheets:
             for col in ws.columns:
                 width = max(len(str(c.value or "")) for c in col)
@@ -147,6 +151,14 @@ def to_docx(ds: Dataset, r: Report) -> bytes:
         _doc_table(doc, d)
     if not any_issue:
         doc.add_paragraph("Ескерту жоқ.")
+
+    if ds.hw_time is not None:
+        doc.add_heading("Үй тапсырмасының орындау уақыты", 2)
+        doc.add_paragraph(hwt.lead(ds.hw_time))
+        doc.add_heading("Сыныптар бойынша", 3)
+        _doc_table(doc, hwt.by_class(ds.hw_time))
+        doc.add_heading("Уақыты қойылмаған ҮТ: сынып және пән бойынша", 3)
+        _doc_table(doc, hwt.table(ds.hw_time, only_missing=True), size=8)
 
     doc.add_heading("Мұғалімдер бойынша орындалуы", 2)
     s = r.summary

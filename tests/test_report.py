@@ -48,3 +48,22 @@ def test_app_shows_link_buttons_and_rejects_bad_url():
     assert at.text_input[0].value.startswith("https://www.bilimclass.kz/2026")
     at.text_input[0].set_value("https://example.com/x").run()
     assert not at.exception and at.error
+
+
+def test_hw_time_tables():
+    from bilimclass_report import hw_time as hwt
+    csv = ("class,subject,teacher,lessons,homework,homework_no_time\n"
+           "5А,Математика,Айтбай А.,54,54,54\n"
+           "5А,Қазақ тілі,Кабылова Б.,23,23,0\n"
+           "5Ә,Физика,Исадилова Г.,30,30,5\n").encode()
+    df = hwt.load_hw_time(csv)
+    assert hwt.validate_hw_time(df) == []
+    s = hwt.summary(df)
+    assert (s["homework"], s["no_time"], s["with_time"]) == (107, 59, 48)
+    bc = hwt.by_class(df)
+    assert list(bc["Сынып"]) == ["5А", "5Ә"]  # сандық ретпен
+    assert list(bc["Уақыты қойылмаған"]) == [54, 5]
+    t = hwt.table(df, only_missing=True)
+    assert len(t) == 2 and set(t["Уақыт қойылды ма"]) == {"Қойылмаған", "Жартылай"}
+    assert hwt._class_key("5Ә") < hwt._class_key("5Б") < hwt._class_key("10А")
+    assert list(hwt.by_teacher(df)["Мұғалім"]) == ["Айтбай А.", "Исадилова Г."]

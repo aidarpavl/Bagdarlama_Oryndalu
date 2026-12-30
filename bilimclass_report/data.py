@@ -5,7 +5,8 @@
 * ``meta.json``     – мектеп, кезең, күн, тоқсандық бағалар саны, BilimClass сілтемесі;
 * ``teachers.csv``  – әр мұғалімнің жиынтық көрсеткіштері;
 * ``classes.csv``   – мұғалім × пән × сынып бойынша жоспар мен өткізілгені;
-* ``issues.csv``    – нақты сабақтар: баға қойылмаған, ҮТ берілмеген, өткізілмеген.
+* ``issues.csv``    – нақты сабақтар: баға қойылмаған, ҮТ берілмеген, өткізілмеген;
+* ``hw_time.csv``   – сынып × пән бойынша ҮТ орындау уақыты қойылмаған сабақтар (міндетті емес).
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ class Dataset:
     teachers: pd.DataFrame
     classes: pd.DataFrame
     issues: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=ISSUE_COLS))
+    hw_time: pd.DataFrame | None = None  # ҮТ орындау уақыты (hw_time.csv), міндетті емес
 
 
 def _read_csv(src) -> pd.DataFrame:
@@ -77,8 +79,11 @@ def load_dir(path: str | Path) -> Dataset:
     p = Path(path)
     meta = json.loads((p / "meta.json").read_text(encoding="utf-8"))
     issues = p / "issues.csv"
-    return build(meta, p / "teachers.csv", p / "classes.csv",
-                 issues if issues.exists() else None)
+    ds = build(meta, p / "teachers.csv", p / "classes.csv",
+               issues if issues.exists() else None)
+    from .hw_time import load_hw_time_dir
+    ds.hw_time = load_hw_time_dir(p)
+    return ds
 
 
 def validate(ds: Dataset) -> list[str]:
@@ -121,4 +126,7 @@ def validate(ds: Dataset) -> list[str]:
     listed = int((ds.issues["type"] == "not_held").sum())
     if gap != listed:
         problems.append(f"{ISSUE_TYPES['not_held']}: жиынтықта {gap}, issues.csv-те {listed}")
+    if ds.hw_time is not None:
+        from .hw_time import validate_hw_time
+        problems += validate_hw_time(ds.hw_time)
     return problems

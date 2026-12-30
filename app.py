@@ -12,6 +12,7 @@ import streamlit as st
 
 from bilimclass_report import (ISSUE_TYPES, build, build_report, load_dir, num, pct,
                                to_docx, to_xlsx, validate)
+from bilimclass_report import hw_time as hwt
 from bilimclass_report.data import CLASS_COLS, ISSUE_COLS, TEACHER_COLS
 from bilimclass_report.links import (DEFAULT_URL, parse_base, school_links, teacher_link,
                                      teacher_week_link)
@@ -41,16 +42,19 @@ with st.sidebar:
             f_t = st.file_uploader("teachers.csv", type="csv")
             f_c = st.file_uploader("classes.csv", type="csv")
             f_i = st.file_uploader("issues.csv (міндетті емес)", type="csv")
+            f_h = st.file_uploader("hw_time.csv (міндетті емес)", type="csv")
             if f_t and f_c:
                 meta = json.load(f_meta) if f_meta else {"period": "Кезең"}
                 ds = build(meta, f_t.getvalue(), f_c.getvalue(), f_i.getvalue() if f_i else None)
+                if f_h:
+                    ds.hw_time = hwt.load_hw_time(f_h.getvalue())
     except Exception as e:  # noqa: BLE001
         st.error(f"Деректерді оқу мүмкін болмады: {e}")
 
     st.divider()
     st.caption("Бос үлгілер")
     for fname, cols in (("teachers.csv", TEACHER_COLS), ("classes.csv", CLASS_COLS),
-                        ("issues.csv", ISSUE_COLS)):
+                        ("issues.csv", ISSUE_COLS), ("hw_time.csv", hwt.HW_TIME_COLS)):
         st.download_button(fname, pd.DataFrame(columns=cols).to_csv(index=False).encode("utf-8-sig"),
                            file_name=fname, mime="text/csv", key=f"tpl_{fname}")
 
@@ -115,7 +119,8 @@ if problems:
 else:
     st.success("Тексеру: сыныптар қосындысы мұғалімдер жиынымен, ескертулер саны жиынтық сандармен сәйкес.")
 
-tabs = st.tabs(["Ескертулер", "Мұғалімдер", "Пәндер", "Сыныптар", "Ескертулерді өңдеу", "Жүктеу"])
+tabs = st.tabs(["Ескертулер", "Мұғалімдер", "Пәндер", "Сыныптар", "Ескертулерді өңдеу", "Жүктеу",
+                "ҮТ уақыты"])
 
 # ---------------- ескертулер ----------------
 with tabs[0]:
@@ -205,3 +210,31 @@ with tabs[5]:
                        type="primary")
     st.download_button("Excel (.xlsx)", to_xlsx(ds, rep), f"{stem}.xlsx",
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+# ---------------- ҮТ орындау уақыты ----------------
+with tabs[6]:
+    h = ds.hw_time
+    if h is None:
+        st.info("hw_time.csv жоқ. КТЖ-дағы «Орындау уақыты (минутпен)» бағаны бойынша "
+                "сынып × пән деректерін жүктеңіз (үлгі сол жақта).")
+    else:
+        hs = hwt.summary(h)
+        a, b, c = st.columns(3)
+        a.metric("ҮТ берілген сабақ", num(hs["homework"]))
+        b.metric("Уақыты қойылған", num(hs["with_time"]), pct(hs["with_time"], hs["homework"]),
+                 delta_color="off")
+        c.metric("Уақыты қойылмаған", num(hs["no_time"]))
+        st.write(hwt.lead(h))
+        st.subheader("Сыныптар бойынша")
+        st.dataframe(hwt.by_class(h), hide_index=True, width="stretch")
+        st.subheader("Сынып × пән × мұғалім")
+        f1, f2 = st.columns(2)
+        only = f1.toggle("Тек уақыты қойылмағандар", value=True)
+        cls_opts = ["Барлығы"] + list(hwt.by_class(h)["Сынып"])
+        pick = f2.selectbox("Сынып ", cls_opts)
+        tb = hwt.table(h, only_missing=only)
+        if pick != "Барлығы":
+            tb = tb[tb["Сынып"] == pick]
+        st.dataframe(tb, hide_index=True, width="stretch", height=500)
+        st.subheader("Мұғалімдер бойынша (уақыты қойылмағандар)")
+        st.dataframe(hwt.by_teacher(h), hide_index=True, width="stretch")
