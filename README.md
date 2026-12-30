@@ -1,0 +1,2 @@
+# Bagdarlama_Oryndalu
+Bagdarlama_Oryndalu
