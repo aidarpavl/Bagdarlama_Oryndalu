@@ -31,11 +31,13 @@ with st.sidebar:
     st.header("Деректер")
     mode = st.radio("Көзі", ["Сақталған деректер", "Файл жүктеу"], label_visibility="collapsed")
     ds = None
+    hw_df = None  # ҮТ орындау уақыты (hw_time.csv)
     try:
         if mode == "Сақталған деректер":
             sets = sample_sets()
             name = st.selectbox("Кезең", list(sets), index=len(sets) - 1)
             ds = load_dir(sets[name])
+            hw_df = hwt.load_hw_time_dir(sets[name])
         else:
             st.caption("BilimClass-тан жинаған деректеріңізді үлгі бойынша CSV етіп жүктеңіз.")
             f_meta = st.file_uploader("meta.json", type="json")
@@ -47,7 +49,7 @@ with st.sidebar:
                 meta = json.load(f_meta) if f_meta else {"period": "Кезең"}
                 ds = build(meta, f_t.getvalue(), f_c.getvalue(), f_i.getvalue() if f_i else None)
                 if f_h:
-                    ds.hw_time = hwt.load_hw_time(f_h.getvalue())
+                    hw_df = hwt.load_hw_time(f_h.getvalue())
     except Exception as e:  # noqa: BLE001
         st.error(f"Деректерді оқу мүмкін болмады: {e}")
 
@@ -58,6 +60,8 @@ with st.sidebar:
         st.download_button(fname, pd.DataFrame(columns=cols).to_csv(index=False).encode("utf-8-sig"),
                            file_name=fname, mime="text/csv", key=f"tpl_{fname}")
 
+if ds is not None:
+    ds.hw_time = hw_df  # ескі data.py-де бұл өріс болмауы мүмкін
 if ds is None:
     st.title("Оқу бағдарламасының орындалуы")
     st.info("Сол жақтан деректер жиынын таңдаңыз немесе файлдарды жүктеңіз.")
@@ -213,7 +217,7 @@ with tabs[5]:
 
 # ---------------- ҮТ орындау уақыты ----------------
 with tabs[6]:
-    h = ds.hw_time
+    h = hw_df
     if h is None:
         st.info("hw_time.csv жоқ. КТЖ-дағы «Орындау уақыты (минутпен)» бағаны бойынша "
                 "сынып × пән деректерін жүктеңіз (үлгі сол жақта).")

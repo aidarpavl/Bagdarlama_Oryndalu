@@ -126,7 +126,7 @@ def validate(ds: Dataset) -> list[str]:
     listed = int((ds.issues["type"] == "not_held").sum())
     if gap != listed:
         problems.append(f"{ISSUE_TYPES['not_held']}: жиынтықта {gap}, issues.csv-те {listed}")
-    if ds.hw_time is not None:
+    if getattr(ds, "hw_time", None) is not None:
         from .hw_time import validate_hw_time
         problems += validate_hw_time(ds.hw_time)
     return problems
